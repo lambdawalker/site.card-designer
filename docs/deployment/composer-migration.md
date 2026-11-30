@@ -70,7 +70,7 @@ candidate CLI; core and Pulumi modules are unchanged. See Composer
 
 ## Composer workspace upgrade 2026-11-27
 
-`deploy/go.mod` now pins the shared CLI at
+The November 27 upgrade pinned the shared CLI at
 `v0.0.0-20261127172311-ff065d4b853c` (Composer main after PR #98).
 Its reporting dependency is the upstream-selected
 `v0.0.0-20261127172010-c983d95dd87b`. Both are verified by `deploy/go.sum`;
@@ -105,3 +105,43 @@ Local verification:
 Native Windows launcher verification also runs in the PR's existing CI matrix.
 AWS preview, apply, drift and live readiness were not run; local validation does
 not establish that an existing deployment is healthy or ready to apply.
+
+## Composer workspace upgrade 2026-11-30
+
+`deploy/go.mod` pins the shared CLI at
+`v0.0.0-20261130070017-77cf99ebc9f8` (Composer main after PR #111), with its
+upstream-selected reporting module `v0.0.0-20261130065907-0a9916061ec1`.
+Both checksums are recorded in `deploy/go.sum`; neither module uses a local
+replacement or a floating revision.
+
+The update brings animated branch navigation, sibling spacing controls, AWS
+service colors and corrected glass transparency to the wizard and self-contained
+reports. It also includes preview alias reconciliation to avoid duplicate entries
+for moved resources. Browser startup now leaves the action unselected and requires
+an environment, action and explicit Continue. Routine confirmation timers and
+browser saved-plan approval are documented in `deploy/README.md`.
+
+The manifest schema and adapter contract are unchanged. First-run vault creation,
+Route 53/Cloudflare selection, attachment hints, stack identity and exact-plan
+binding remain in place. This update does not modify Composer or introduce
+consumer references there. The DNS-provider implementation is part of this
+branch's separate first-deployment setup change; existing Route 53 configurations
+retain their default and resource name.
+
+Local verification:
+
+- Deployment adapter race tests, vet and module checksum verification.
+- Pinned Composer CLI, browser wizard, reporting and Pulumi-reporting race tests;
+  42 topology/UI tests from the matching Composer checkout.
+- POSIX launcher help and production build from outside the checkout; repeated
+  build reused verified prepared assets and the Lambda archive.
+- Drawing tools: TypeScript check and 7 tests; website: 17 tests and production
+  build. Existing Svelte accessibility and bundle-size advisories remain.
+- Isolated Chromium first-run setup through the normal launcher: vault password
+  creation/confirmation, explicit environment/action/Continue gating and both
+  DNS-provider choices passed without JavaScript errors. The form was not
+  submitted; cloud commands were blocked by the test harness.
+
+The existing PR CI covers all application Go modules, Windows/Ubuntu launchers
+and browser sample downloads. No live AWS/Cloudflare preview, apply or readiness
+check was performed.

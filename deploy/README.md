@@ -27,14 +27,17 @@ up Actions. Both launchers resolve the checkout from any working directory:
 
 On Windows, replace `./deploy.sh` with `deploy.bat`. Plain terminal invocation
 runs the shared deployment flow; plain browser invocation opens its action menu
-with Preview selected. Eligible routine defaults use Composer's 15-second timer;
+with no action preselected. Select an environment and action, then press
+**Continue**; choosing an action alone does not start it. Eligible routine defaults
+(including AWS account confirmation) use Composer's 15-second timer;
 a complete browser settings form uses 30 seconds. Editing pauses the timer.
 On first browser launch, choose and confirm a new local vault password in the
 website. If a local or legacy vault already exists, the website asks you to unlock
 it instead. A mismatch or cancellation creates no vault. The separate Pulumi
 stack passphrase is requested later; existing stacks require their original value.
-Passwords, browser account/apply decisions, and destructive changes require
-explicit input. CI has no countdown and requires `--action deploy --approve`.
+Passwords and browser apply decisions require explicit input without a countdown.
+Routine confirmation buttons take effect immediately when clicked.
+CI has no countdown and requires `--action deploy --approve`.
 Build, setup, preview, status and report do not apply the application stack.
 Setup can authorize state-bucket creation and GitHub setup independently.
 
@@ -51,9 +54,12 @@ resource details, relationship inspection and a multi-level 3D topology. Use
 switch tabs between operations. Creating a draft does not provision resources.
 Saved inventories are shown as unchecked until Composer reads the selected stack.
 
-The topology supports branch focus/collapse, framing, dependency inspection,
-change filters and per-artifact icon settings. Card Designer declares attachment
-hints for its API integration/routes/stage, Cognito client and IAM/Lambda
+The topology supports animated branch focus/collapse, sibling spacing controls,
+viewport navigation, framing, dependency inspection, change filters and
+per-artifact icon settings. AWS service colors and the glass transparency control
+use the shared renderer, including its updated IAM and EventBridge artwork.
+Card Designer declares attachment hints for its API integration/routes/stage,
+Cognito client and IAM/Lambda
 permissions so older inventories without dependency evidence can also display
 those relationships. Hints affect presentation only; they do not reparent Pulumi
 resources or change stack identity. This application has no reusable Pulumi root
@@ -70,7 +76,7 @@ deployment actions, credentials and live AWS checks remain in the running wizard
 Generate a report with `./deploy.sh --action report --environment dev`, or download
 a recorded report from Overview. Review reports before sharing their resource
 metadata. The current dependency upgrade is recorded in the
-[Composer migration notes](../docs/deployment/composer-migration.md#composer-workspace-upgrade-2026-11-27).
+[Composer migration notes](../docs/deployment/composer-migration.md#composer-workspace-upgrade-2026-11-30).
 
 ## Hostname and ownership
 
@@ -81,13 +87,29 @@ both wizard interfaces:
 
 | Flag | Value |
 | --- | --- |
+| `--dnsprovider` | `route53` or `cloudflare`; selected explicitly on first setup and saved per environment |
 | `--domain` | Full hostname or `none` |
 | `--certificatearn` | Existing ISSUED ACM certificate in us-east-1 in the deployment account, or `none` |
-| `--zoneid` | Existing public Route53 hosted zone ID, or `none` for manual DNS |
+| `--zoneid` | Existing zone ID for the selected provider: Route 53 `Z...` or Cloudflare 32-character hexadecimal ID; `none` for manual DNS |
 
 A custom hostname requires its certificate. The operator owns certificate
-issuance/validation and the existing public DNS zone. With manual DNS, point the
-hostname to the stack's CloudFront domain before expecting readiness. Pulumi
+issuance/validation and the existing public DNS zone. First-time browser setup
+shows **Public DNS provider** with **AWS Route 53** and **Cloudflare** choices;
+the terminal offers the same choices. Select the provider serving your domain,
+even if you registered it elsewhere. Route 53 creates the existing `site-dns`
+alias; Cloudflare creates a DNS-only CNAME pointing at CloudFront. CloudFront
+continues to handle HTTPS in either case.
+
+For Cloudflare-managed DNS, enter a zone-scoped API token with DNS write access
+in the browser's **Credentials** panel. Composer stores it in the encrypted local
+vault and passes it to Pulumi. Terminal and CI runs can supply
+`CLOUDFLARE_API_TOKEN` through the environment. Never put the token in `deploy.json`
+or a command-line argument. Selecting Cloudflare does not require a token when
+using manual DNS (`--zoneid none`) or the generated URL (`--domain none` and
+certificate/zone `none`); no DNS resource is created in those cases.
+
+With manual DNS, point the hostname to the stack's CloudFront domain before
+expecting readiness. Pulumi
 validates input structure before registering any resources; AWS verifies the
 certificate and zone at deployment. No certificate or zone is silently created.
 
@@ -98,6 +120,11 @@ The Lambda reads Composer's `archive` config; the legacy archive path remains a
 fallback for existing direct Pulumi users. CamelCase `certificateArn`/`zoneId`
 and `project`/`environment` remain readable when the new keys are absent.
 Explicit `none` clears an old hostname/certificate/zone value.
+Older direct Pulumi configurations without `dnsprovider` retain Route 53.
+Existing Composer environments without a saved DNS provider ask you to select it
+on the next setup. Keep Route 53 and the existing zone to preserve that record.
+Switching providers on an existing deployment changes the managed DNS resource;
+review the delete/create plan and DNS delegation before applying.
 
 ## Builds and approval
 
@@ -111,9 +138,11 @@ receipts. Each deployment still obtains a refreshed Pulumi preview.
 The approval binds the saved plan, Lambda archive, source/configuration and
 prepared website artifacts. A changed or missing file stops apply and requires a
 fresh preview. Non-destructive terminal plans use the shared approval timer;
-browser apply is explicit. Replacements/deletions require typed review and are
-rejected by noninteractive deployment. Protected data, tokens and user pool
-resources retain their existing protection settings.
+browser apply requires **Apply saved plan** without a countdown. For replacements
+or deletions, the terminal requires the stack name to be typed; the browser
+requires explicit approval after reviewing the destructive-change warning.
+Noninteractive deployment rejects destructive plans. Protected data, tokens and
+user pool resources retain their existing protection settings.
 
 After apply, `GET <siteUrl>/api/config` must return 200 within the bounded readiness
 probe. Failure is reported as applied with readiness failed; it does not pretend
@@ -201,7 +230,13 @@ automatic IAM role/policy creation. Never store AWS access keys or SSO tokens.
 | `BENCH_ROLE_ARN` | Reviewed OIDC deployment role |
 | `BENCH_ENVIRONMENT` | Matching environment, reconciled by Composer |
 | `BENCH_DOMAIN`, `BENCH_CERTIFICATE_ARN`, `BENCH_ZONE_ID` | Explicit reviewed site settings; use `none` when inapplicable |
+| `BENCH_DNS_PROVIDER` | `route53` or `cloudflare`; reconciled from the wizard's choice. Existing Actions environments without this variable keep Route 53 |
+| `CLOUDFLARE_API_TOKEN` (secret) | Zone-scoped DNS token, required for Cloudflare-managed records |
 | `PULUMI_CONFIG_PASSPHRASE` (secret) | Original stack passphrase |
+
+For Cloudflare, add the token as a secret in the protected GitHub environment;
+the local vault does not upload provider credentials to GitHub. The workflow
+checks the token before running Pulumi when Cloudflare-managed DNS is selected.
 
 `BENCH_` names are the shared CLI protocol, even for this website. Reconcile
 existing Actions settings before using the migrated workflow; old `DEPLOY_*`
