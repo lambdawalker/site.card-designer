@@ -130,6 +130,7 @@
     "browser": "users"
   },
   "ArtifactDescriptions": {
+    "card-designer": "Groups the website, API, identity, and private storage resources owned by Card Designer.",
     "web": "Stores the website files behind CloudFront origin access control.",
     "data": "Stores private user designs and immutable portrait package cache.",
     "tokens": "Stores hashed expiring and revocable read-only personal API tokens.",
