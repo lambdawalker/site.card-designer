@@ -145,7 +145,15 @@ func checkApplicationGroup(t *testing.T, resources map[string]pulumi.MockResourc
 		if rpc.GetParent() != groupURN {
 			t.Errorf("%s is outside Card Designer: %s", name, rpc.GetParent())
 		}
-		if len(rpc.GetAliases()) != 1 || !rpc.GetAliases()[0].GetSpec().GetNoParent() {
+		var formerRoot bool
+		for _, alias := range rpc.GetAliases() {
+			spec := alias.GetSpec()
+			if spec.GetNoParent() && spec.GetName() == "" && spec.GetType() == "" {
+				formerRoot = true
+				break
+			}
+		}
+		if !formerRoot {
 			t.Errorf("%s lacks an alias for its former stack-root identity", name)
 		}
 	}
