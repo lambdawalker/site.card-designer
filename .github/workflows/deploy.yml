@@ -47,6 +47,11 @@ jobs:
           for key in AWS_REGION AWS_ROLE_ARN AWS_ACCOUNT DEPLOY_PROJECT DEPLOY_STATE PULUMI_CONFIG_PASSPHRASE; do
             test -n "${!key}" || { echo "Missing $key"; exit 1; }
           done
+      - name: Restore Composer index settings
+        env:
+          BENCH_DEPLOYMENT_RECORD: ${{ vars.BENCH_DEPLOYMENT_RECORD }}
+          BENCH_INDEX_RECORD: ${{ vars.BENCH_INDEX_RECORD }}
+        run: python3 .github/scripts/restore-composer-index.py
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.BENCH_ROLE_ARN }}

@@ -35,8 +35,14 @@ func run(ctx *pulumi.Context) error {
 	if env == "" {
 		env = c.Require("environment")
 	}
-	name := project + "-" + env
-	if len(project) > 35 || len(name) > 50 {
+	deploymentID := project + "-" + env
+	name := deploymentID
+	if strings.Contains(project, ".") {
+		// Composer's named stack is already unique and DNS-safe. Its suggested
+		// deployment name can contain dots, which Cognito and Lambda reject.
+		name = ctx.Stack()
+	}
+	if len(project) > 35 || len(deploymentID) > 50 || len(name) > 50 {
 		return fmt.Errorf("project must be at most 35 characters and project-environment at most 50 characters")
 	}
 	tags := pulumi.StringMap{"Name": pulumi.String(name), "Project": pulumi.String(project), "Environment": pulumi.String(env), "Component": pulumi.String("designer"), "Owner": pulumi.String("lambdawalker/site.card-designer"), "ManagedBy": pulumi.String("Pulumi")}
@@ -222,7 +228,7 @@ func run(ctx *pulumi.Context) error {
 	}).(pulumi.StringOutput)}, child); err != nil {
 		return err
 	}
-	ctx.Export("deploymentIdentity", pulumi.String(name))
+	ctx.Export("deploymentIdentity", pulumi.String(deploymentID))
 	ctx.Export("siteUrl", site)
 	ctx.Export("distributionId", dist.ID())
 	ctx.Export("dataBucket", data.Bucket)

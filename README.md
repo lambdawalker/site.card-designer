@@ -37,8 +37,10 @@ deploy.bat
 
 Both launchers run the same pinned Infra Composer deployment CLI, with a small
 local adapter for asset preparation and legacy record migration. First-time setup
-offers AWS Route 53 or Cloudflare for DNS, collects the hostname and existing zone
-ID, and keeps settings scoped to the selected project/environment.
+starts with Composer's shared index. After the index is ready, each environment
+can choose AWS Route 53 or Cloudflare, a hostname, and an existing zone ID.
+Composer publishes the environment URL to the shared index after the site is
+ready, so clients can discover it.
 Build and refreshed preview precede saved-plan approval and apply.
 Use `./deploy.sh --server` for the shared browser workspace with environment tabs,
 deployment history, drift checks and the interactive 3D resource topology, or

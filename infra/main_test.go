@@ -46,6 +46,16 @@ func TestInfrastructureAuthAndCacheContracts(t *testing.T) {
 	runMockInfrastructure(t, nil)
 }
 
+func TestNamedDeploymentWithDotsUsesStackNameForAWSResources(t *testing.T) {
+	m := runMockInfrastructure(t, map[string]string{"deploymentProject": "site.card-designer-otter"})
+	if name := m.inputs["handler"]["name"].StringValue(); name != "test" {
+		t.Fatalf("Lambda name = %q, want the DNS-safe stack name", name)
+	}
+	if domain := m.inputs["login"]["domain"].StringValue(); domain != "test-123456789012" {
+		t.Fatalf("Cognito domain = %q, want the DNS-safe stack and account", domain)
+	}
+}
+
 func runMockInfrastructure(t *testing.T, extraConfig map[string]string) *cloudMocks {
 	t.Helper()
 	dir := t.TempDir()
