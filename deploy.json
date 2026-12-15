@@ -5,6 +5,7 @@
   "Repository": "lambdawalker/site.card-designer",
   "Feature": "card-designer",
   "DefaultProject": "card-designer",
+  "DeploymentRegistry": true,
   "PulumiProject": "card-designer",
   "PulumiDir": "infra",
   "StackPrefix": "{project}-",
@@ -110,7 +111,7 @@
       }
     }
   ],
-  "HealthCheck": {
+  "Discovery": {
     "APIURL": "siteUrl",
     "ProbeMethod": "GET",
     "ProbePath": "/api/config",

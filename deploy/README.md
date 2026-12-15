@@ -40,37 +40,35 @@ CI has no countdown and requires `--action deploy --approve`.
 Build, setup, preview, status and report do not apply the application stack.
 Setup can authorize state-bucket creation and GitHub setup independently.
 
-The default deployment targets the website and its API. `dev`, `qa`, `prod`
-and validated custom environments are supported. To try a shared directory
-with a separate deployment, see [Standard shared index](#standard-shared-index).
+Each named deployment has one shared index and can host `dev`, `qa`, `prod`,
+and custom environments. Set up the index before previewing a site environment.
 
 ## Standard shared index
 
-For a **new local deployment**, use a separate checkout and add
-`"DeploymentRegistry": true` at the top level of its `deploy.json`. Choose a new
-name such as `card-designer-otter`. Use lowercase letters, digits and hyphens,
-with at most 35 characters for the deployment name and 50 for the deployment
-and environment joined by a hyphen. Composer creates the **Shared index** workspace using its
-bundled `card-designer-discovery` Pulumi project. Open the wizard with
-`./deploy.sh --server` (or `deploy.bat --server`) and use **Preview and deploy
-shared index**. Select the AWS account, region and index state location, review
-the preview, and approve the saved plan. After the index passes its status check,
-open or create an environment to preview and deploy the site.
+Launch `./deploy.sh --server` or `deploy.bat --server` and select or create a
+named deployment. Use the suggested name or a name such as `card-designer-otter`.
+The name can be at most 35 characters, and the deployment and environment names
+joined by a hyphen can be at most 50. In **Shared index**, choose **Preview and
+deploy shared index**. Select the AWS account, region and state location, review
+the preview, and approve the saved plan. Composer uses its bundled
+`card-designer-discovery` Pulumi project. After the index passes verification,
+use **New Environment** to set up and deploy the site in the same AWS account.
 
-To publish environment URLs to the directory, also rename the `HealthCheck`
-key to `Discovery` in that checkout. Keep its values (`siteUrl`, `GET /api/config`,
-HTTP 200). Composer publishes the site's URL after the endpoint responds. The
-index's directory is publicly readable. The operator identity needs write access
-to the index API's IAM-authorized routes. Card Designer can still use its generated
-CloudFront URL or its existing custom hostname and certificate setup.
+The index has a public HTTPS `/v1/environments` endpoint. When `GET /api/config`
+returns HTTP 200 after a site deploy, Composer publishes that environment's
+`siteUrl` to the directory. A mobile client can read the directory, select an
+environment and use its URL to reach the API. The directory contains public
+connection information. Publishing and retiring entries use IAM-authorized
+routes. The site's generated CloudFront URL and custom hostname options both
+work with discovery.
 
-The checked-in manifest uses the existing deployment mode. Named deployments
-expect central registry and `shared/index.json` records and cannot adopt an
-occupied legacy deployment directory. The current GitHub Actions workflow
-uses a fresh runner with environment settings from GitHub and does not have
-those index records. Keep existing stacks and Actions on the default manifest.
-Use a separate state prefix and a distinct hostname or generated URL for the
-new indexed deployment. See the [Composer index guide](https://github.com/lambdawalker/go.infra.composer/blob/8114513b354240c447d92e4f0932d113da9f01ea/deploycli/README.md#standard-shared-index).
+For an existing standalone installation, use a separate checkout, a new
+deployment name, and a separate state prefix for the indexed deployment. Use a
+distinct hostname or the generated CloudFront URL during cutover. Named
+deployments use different stack names and records. Keep the previous revision
+and its records available to operate the standalone stack until its data, users
+and DNS have been migrated. See the
+[Composer index guide](https://github.com/lambdawalker/go.infra.composer/blob/ae8e1fb0390c47339d870f0f93337b18fddcec3a/deploycli/README.md#standard-shared-index).
 
 ## Browser workspace and reports
 
@@ -145,9 +143,9 @@ expecting readiness. Pulumi
 validates input structure before registering any resources; AWS verifies the
 certificate and zone at deployment. No certificate or zone is silently created.
 
-Existing resource logical names and protections are preserved. The Pulumi
-project remains `card-designer`; stacks remain `<project>-<environment>`.
-The new `deploymentIdentity` output verifies the selected project/environment.
+The environment Pulumi project is `card-designer`. Composer names each stack
+using the deployment slug and environment. The `deploymentIdentity` output
+verifies the full deployment and environment name independently of the slug.
 The Lambda reads Composer's `archive` config; the legacy archive path remains a
 fallback for existing direct Pulumi users. CamelCase `certificateArn`/`zoneId`
 and `project`/`environment` remain readable when the new keys are absent.
@@ -175,50 +173,26 @@ In the browser, review the warning and explicitly choose **Apply saved plan**.
 Noninteractive deployment rejects destructive plans. Protected data, tokens and
 user pool resources retain their existing protection settings.
 
-After apply, `GET <siteUrl>/api/config` must return 200 within the bounded readiness
-probe. Failure is reported as applied with readiness failed; it does not pretend
-to roll back the stack or establish end-to-end acceptance. `--action status`
+After apply, Composer waits for `GET <siteUrl>/api/config` to return 200 before
+publishing the environment URL. A failed or unfinished check leaves the applied
+stack in place and reports that publication was skipped. `--action status`
 reads allowlisted outputs; `--action report` produces scoped artifact evidence,
 and `--refresh-report` requests supported read-only verification.
 
 ## Saved records and recovery
 
-Composer owns authoritative versioned records under
-`~/.infra-composer/<project>/environments/<environment>/`. Repository `.deploy/`
-contains checkout identity, local settings, encrypted credentials and private
-reports. Both it and `dist/` are ignored. Explicit arguments override compatible
-saved settings; account/region/state changes require a deliberate separate scope.
-Do not copy/rename Composer vaults to another checkout: their encryption is bound
-to their path. Preserve the state bucket/prefix, project, environment and original
-Pulumi passphrase. S3 encryption, Pulumi secrets encryption and the local vault
-are different controls; IAM must protect all state contents.
+Composer registers named deployments under `~/.infra-composer/_deployments/`.
+The deployment's settings, encrypted vaults and reports live under
+`~/.infra-composer/<deployment>/`, with `shared/` for the index and
+`environments/<environment>/` for each site stack. Repository `.deploy/` holds
+the checkout binding, the bundled index program and temporary tooling.
+Preserve each stack's state bucket, prefix and original Pulumi passphrase. The
+vault encryption is bound to the file's path.
 
-Existing settings from the previous Card Designer wizard need one offline
-conversion, while no deployment process is running:
-
-```sh
-./deploy.sh migrate
-./deploy.sh --action preview --environment dev --adopt-legacy-stack
-```
-
-The converter reads the original `.deploy/identity.json` and central
-`~/.infra-composer/<project>/<environment>/settings.json` records. Back up these
-and `.deploy/<environment>/vault.json` first. On a fresh checkout, restore those
-original records before conversion. It validates all environments before writing,
-preserves project/account/region/state URL, copies site inputs and existing stack
-initialization receipts, and leaves every original record/vault intact. It refuses
-incomplete or conflicting records. Identical partial writes are safe to retry.
-It neither contacts AWS nor claims a successful cloud migration.
-
-On first Composer unlock, choose its local vault password and provide the
-**original Pulumi passphrase**. The converter does not decrypt or relabel the old
-vault. Keep the original vault and its unlock password as recovery material; if
-the Pulumi passphrase is only available inside it, recover it through the old
-wizard before continuing. Never substitute a new stack passphrase. The first
-preview of an existing stack needs deliberate `--adopt-legacy-stack` review
-because old state has no `deploymentIdentity` output. Verify the target and
-preview, then deploy with the same review flag; successful apply records the
-identity for subsequent runs. A missing initialized stack stops for recovery.
+For recovery of standalone deployments, follow the
+[standalone deployment guide](https://github.com/lambdawalker/site.card-designer/blob/53a94934686cf5ad79b7e2e4db6012ac674d8a02/deploy/README.md#saved-records-and-recovery)
+from the previous revision. Its `migrate` command converts the original Card
+Designer wizard's records to standalone Composer records.
 
 After interruption, rerun the same command after fixing the reported problem.
 Do not delete locks until the previous writer is confirmed stopped. Restore
@@ -249,10 +223,11 @@ This consumer uses the **existing role/provider** integration. The operator must
 create/review the OIDC provider and a least-privilege deployment role first. Its
 trust must constrain audience to `sts.amazonaws.com` and subject to
 `repo:lambdawalker/site.card-designer:environment:dev` (matching the environment).
-The role needs only this stack's resources and its dedicated state prefix. The
-wizard reconciles managed environment settings after explicit authorization,
-preserving unrelated settings and protections. This manifest does not claim
-automatic IAM role/policy creation. Never store AWS access keys or SSO tokens.
+Scope the role to this environment's resources and state prefix, read access to
+the shared index's state, and `execute-api:Invoke` on the index's `begin` and
+`publish` routes for the selected environment. Composer verifies the index from
+S3 and checks its endpoint before preparing the environment. The local operator
+identity also needs the index's `retire` route for teardown.
 
 | Environment variable/secret | Content |
 | --- | --- |
@@ -260,6 +235,8 @@ automatic IAM role/policy creation. Never store AWS access keys or SSO tokens.
 | `BENCH_BACKEND` | Existing S3 state URL with dedicated prefix |
 | `BENCH_ROLE_ARN` | Reviewed OIDC deployment role |
 | `BENCH_ENVIRONMENT` | Matching environment, reconciled by Composer |
+| `BENCH_DEPLOYMENT_RECORD` | JSON from `~/.infra-composer/_deployments/<deployment>.json` |
+| `BENCH_INDEX_RECORD` | JSON from `~/.infra-composer/<deployment>/shared/index.json` after **Check index status** succeeds |
 | `BENCH_DOMAIN`, `BENCH_CERTIFICATE_ARN`, `BENCH_ZONE_ID` | Explicit reviewed site settings; use `none` when inapplicable |
 | `BENCH_DNS_PROVIDER` | `route53` or `cloudflare`; reconciled from the wizard's choice. Existing Actions environments without this variable keep Route 53 |
 | `CLOUDFLARE_API_TOKEN` (secret) | Zone-scoped DNS token, required for Cloudflare-managed records |
@@ -269,13 +246,12 @@ For Cloudflare, add the token as a secret in the protected GitHub environment;
 the local vault does not upload provider credentials to GitHub. The workflow
 checks the token before running Pulumi when Cloudflare-managed DNS is selected.
 
-`BENCH_` names are the shared CLI protocol, even for this website. Reconcile
-existing Actions settings before using the migrated workflow; old `DEPLOY_*`
-variables are not silently substituted. Require reviewers/branch restrictions for
-sensitive environments. Run manual Preview first, inspect its report, then select
-Deploy. The workflow validates mandatory inputs and passes approval only for
-Deploy; it uploads no vault or raw state. No workflow was dispatched for this
-migration. Existing stacks must finish interactive identity adoption first.
+Set the two record variables in each protected environment that uses the named
+deployment. Copy the JSON records only. The runner restores them as local
+Composer settings and Composer verifies the live index. Refresh the variables
+after replacing the index or changing its target. Reconcile `BENCH_PROJECT` and
+the other environment variables through the wizard for the new named deployment.
+Run manual Preview first, review the report, then select Deploy.
 
 ## Verification and remaining acceptance
 
