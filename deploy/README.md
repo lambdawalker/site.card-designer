@@ -13,7 +13,7 @@ or approval logic. The CLI builds and caches the Linux/ARM64 Lambda archive.
 
 ## Run
 
-Install Go 1.25+, Node **24**/npm, AWS CLI v2 and Pulumi CLI v3. Configure an AWS
+Install Go 1.27.3 or later, Node **24**/npm, AWS CLI v2 and Pulumi CLI v3. Configure an AWS
 IAM Identity Center profile with `aws configure sso`. Use GitHub CLI when setting
 up Actions. Both launchers resolve the checkout from any working directory:
 
@@ -26,25 +26,51 @@ up Actions. Both launchers resolve the checkout from any working directory:
 ```
 
 On Windows, replace `./deploy.sh` with `deploy.bat`. Plain terminal invocation
-runs the shared deployment flow; plain browser invocation opens its action menu
-with no action preselected. Select an environment and action, then press
-**Continue**; choosing an action alone does not start it. Eligible routine defaults
-(including AWS account confirmation) use Composer's 15-second timer;
-a complete browser settings form uses 30 seconds. Editing pauses the timer.
+runs the shared deployment flow. In the browser, select an environment and
+click its action card. Composer shows the target and a 20-second confirmation.
+Routine confirmations use a 15-second timer. A complete settings form can
+continue after 20 seconds. Editing pauses the settings timer.
 On first browser launch, choose and confirm a new local vault password in the
 website. If a local or legacy vault already exists, the website asks you to unlock
 it instead. A mismatch or cancellation creates no vault. The separate Pulumi
 stack passphrase is requested later; existing stacks require their original value.
-Passwords and browser apply decisions require explicit input without a countdown.
-Routine confirmation buttons take effect immediately when clicked.
+Passwords and destructive apply decisions require explicit input. Routine
+confirmation buttons take effect immediately when clicked.
 CI has no countdown and requires `--action deploy --approve`.
 Build, setup, preview, status and report do not apply the application stack.
 Setup can authorize state-bucket creation and GitHub setup independently.
 
-The single target is the website plus its API. There is no separate admin/index
-or discovery stack. `dev`, `qa`, `prod` and validated custom environments are
-supported. Production support is explicitly enabled in this application's
-manifest; isolated Composer test hosts retain their production restriction.
+The default deployment targets the website and its API. `dev`, `qa`, `prod`
+and validated custom environments are supported. To try a shared directory
+with a separate deployment, see [Standard shared index](#standard-shared-index).
+
+## Standard shared index
+
+For a **new local deployment**, use a separate checkout and add
+`"DeploymentRegistry": true` at the top level of its `deploy.json`. Choose a new
+name such as `card-designer-otter`. Use lowercase letters, digits and hyphens,
+with at most 35 characters for the deployment name and 50 for the deployment
+and environment joined by a hyphen. Composer creates the **Shared index** workspace using its
+bundled `card-designer-discovery` Pulumi project. Open the wizard with
+`./deploy.sh --server` (or `deploy.bat --server`) and use **Preview and deploy
+shared index**. Select the AWS account, region and index state location, review
+the preview, and approve the saved plan. After the index passes its status check,
+open or create an environment to preview and deploy the site.
+
+To publish environment URLs to the directory, also rename the `HealthCheck`
+key to `Discovery` in that checkout. Keep its values (`siteUrl`, `GET /api/config`,
+HTTP 200). Composer publishes the site's URL after the endpoint responds. The
+index's directory is publicly readable. The operator identity needs write access
+to the index API's IAM-authorized routes. Card Designer can still use its generated
+CloudFront URL or its existing custom hostname and certificate setup.
+
+The checked-in manifest uses the existing deployment mode. Named deployments
+expect central registry and `shared/index.json` records and cannot adopt an
+occupied legacy deployment directory. The current GitHub Actions workflow
+uses a fresh runner with environment settings from GitHub and does not have
+those index records. Keep existing stacks and Actions on the default manifest.
+Use a separate state prefix and a distinct hostname or generated URL for the
+new indexed deployment. See the [Composer index guide](https://github.com/lambdawalker/go.infra.composer/blob/8114513b354240c447d92e4f0932d113da9f01ea/deploycli/README.md#standard-shared-index).
 
 ## Browser workspace and reports
 
@@ -58,12 +84,12 @@ The topology supports animated branch focus/collapse, sibling spacing controls,
 viewport navigation, framing, dependency inspection, change filters and
 per-artifact icon settings. AWS service colors and the glass transparency control
 use the shared renderer, including its updated IAM and EventBridge artwork.
-Card Designer declares attachment hints for its API integration/routes/stage,
-Cognito client and IAM/Lambda
-permissions so older inventories without dependency evidence can also display
-those relationships. Hints affect presentation only; they do not reparent Pulumi
-resources or change stack identity. This application has no reusable Pulumi root
-component to declare through `LegacyComponentNames`.
+Card Designer's top-level Pulumi component owns the site, API, identity and
+storage resources. Each existing resource carries an alias for its former
+stack-root identity. On the first preview after upgrading an existing stack,
+check that reparenting produces no resource deletions or replacements. Attachment
+hints let older inventories display API, Cognito and IAM/Lambda relationships
+even when dependency information is missing.
 
 Use **Check drift**, or `./deploy.sh --action drift --environment dev`, to preview
 a refresh of an existing stack without applying changes. Overview distinguishes
@@ -75,8 +101,8 @@ self-contained file, including embedded artwork. Reports can be opened offline;
 deployment actions, credentials and live AWS checks remain in the running wizard.
 Generate a report with `./deploy.sh --action report --environment dev`, or download
 a recorded report from Overview. Review reports before sharing their resource
-metadata. The current dependency upgrade is recorded in the
-[Composer migration notes](../docs/deployment/composer-migration.md#composer-workspace-upgrade-2026-11-30).
+metadata. The [Composer migration notes](../docs/deployment/composer-migration.md)
+record the earlier deployment integration.
 
 ## Hostname and ownership
 
@@ -137,10 +163,9 @@ receipts. Each deployment still obtains a refreshed Pulumi preview.
 
 The approval binds the saved plan, Lambda archive, source/configuration and
 prepared website artifacts. A changed or missing file stops apply and requires a
-fresh preview. Non-destructive terminal plans use the shared approval timer;
-browser apply requires **Apply saved plan** without a countdown. For replacements
-or deletions, the terminal requires the stack name to be typed; the browser
-requires explicit approval after reviewing the destructive-change warning.
+fresh preview. Non-destructive plans use the shared approval timer. For
+replacements or deletions, the terminal requires the stack name to be typed.
+In the browser, review the warning and explicitly choose **Apply saved plan**.
 Noninteractive deployment rejects destructive plans. Protected data, tokens and
 user pool resources retain their existing protection settings.
 

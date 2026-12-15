@@ -15,15 +15,15 @@ import (
 
 type cloudMocks struct {
 	sync.Mutex
-	inputs map[string]resource.PropertyMap
-	types  map[string]string
+	inputs    map[string]resource.PropertyMap
+	resources map[string]pulumi.MockResourceArgs
 }
 
 func (m *cloudMocks) NewResource(a pulumi.MockResourceArgs) (string, resource.PropertyMap, error) {
 	m.Lock()
 	defer m.Unlock()
 	m.inputs[a.Name] = a.Inputs
-	m.types[a.Name] = a.TypeToken
+	m.resources[a.Name] = a
 	out := a.Inputs.Copy()
 	for k, v := range map[string]string{"arn": "arn:aws:mock::123456789012:" + a.Name, "name": a.Name, "bucket": a.Name, "domainName": "example.cloudfront.net", "bucketRegionalDomainName": "example.s3.amazonaws.com", "apiEndpoint": "https://example.execute-api.us-east-1.amazonaws.com", "executionArn": "arn:aws:execute-api:us-east-1:123456789012:example", "invokeArn": "arn:aws:lambda:us-east-1:123456789012:function:example", "hostedZoneId": "ZTEST"} {
 		if _, ok := out[resource.PropertyKey(k)]; !ok {
@@ -65,7 +65,7 @@ func runMockInfrastructure(t *testing.T, extraConfig map[string]string) *cloudMo
 	f.Close()
 	os.WriteFile(filepath.Join(dir, "web/dist/index.html"), []byte("test"), 0600)
 	t.Chdir(filepath.Join(dir, "infra"))
-	m := &cloudMocks{inputs: map[string]resource.PropertyMap{}, types: map[string]string{}}
+	m := &cloudMocks{inputs: map[string]resource.PropertyMap{}, resources: map[string]pulumi.MockResourceArgs{}}
 	e = pulumi.RunErr(run, pulumi.WithMocks("card-designer", "test", m), func(i *pulumi.RunInfo) {
 		i.Config = map[string]string{"card-designer:deploymentProject": "designer", "card-designer:deploymentEnvironment": "test", "card-designer:archive": "../dist/deploy/lambda.zip", "card-designer:domain": "none", "card-designer:certificatearn": "none", "card-designer:zoneid": "none"}
 		for key, value := range extraConfig {
@@ -75,6 +75,7 @@ func runMockInfrastructure(t *testing.T, extraConfig map[string]string) *cloudMo
 	if e != nil {
 		t.Fatal(e)
 	}
+	checkApplicationGroup(t, m.resources)
 	table := m.inputs["tokens"]
 	if table["hashKey"].StringValue() != "token_hash" {
 		t.Fatal("token lookup key mismatch")
@@ -127,6 +128,37 @@ func runMockInfrastructure(t *testing.T, extraConfig map[string]string) *cloudMo
 	return m
 }
 
+func checkApplicationGroup(t *testing.T, resources map[string]pulumi.MockResourceArgs) {
+	t.Helper()
+	group := resources["card-designer"]
+	parent := group.RegisterRPC.GetParent()
+	if group.TypeToken != applicationType || group.RegisterRPC.GetCustom() ||
+		(parent != "" && !strings.Contains(parent, "::pulumi:pulumi:Stack::")) {
+		t.Fatal("missing top-level Card Designer component")
+	}
+	groupURN := "urn:pulumi:test::card-designer::" + applicationType + "::card-designer"
+	for name, resource := range resources {
+		if name == "card-designer" || strings.HasPrefix(resource.TypeToken, "pulumi:") {
+			continue
+		}
+		rpc := resource.RegisterRPC
+		if rpc.GetParent() != groupURN {
+			t.Errorf("%s is outside Card Designer: %s", name, rpc.GetParent())
+		}
+		var formerRoot bool
+		for _, alias := range rpc.GetAliases() {
+			spec := alias.GetSpec()
+			if spec.GetNoParent() && spec.GetName() == "" && spec.GetType() == "" {
+				formerRoot = true
+				break
+			}
+		}
+		if !formerRoot {
+			t.Errorf("%s lacks an alias for its former stack-root identity", name)
+		}
+	}
+}
+
 func TestDNSRecords(t *testing.T) {
 	for _, tc := range []struct{ name, provider, zone, domain, typ string }{
 		{name: "generated"},
@@ -148,8 +180,8 @@ func TestDNSRecords(t *testing.T) {
 				cfg["zoneid"], cfg["zoneId"] = "", tc.zone
 			}
 			m := runMockInfrastructure(t, cfg)
-			if m.types["site-dns"] != tc.typ {
-				t.Fatalf("DNS type = %q, want %q", m.types["site-dns"], tc.typ)
+			if typ := m.resources["site-dns"].TypeToken; typ != tc.typ {
+				t.Fatalf("DNS type = %q, want %q", typ, tc.typ)
 			}
 			if tc.typ == "" {
 				return
