@@ -74,6 +74,12 @@ new indexed deployment. See the [Composer index guide](https://github.com/lambda
 
 ## Browser workspace and reports
 
+Composer reserves a local port for Card Designer on the first browser launch
+and reuses it across restarts. The reservation is stored in
+`~/.infra-composer/.ports/index.yaml`. If the port is busy, Composer warns and
+uses a temporary port for that session. See the
+[Composer browser port guide](https://github.com/lambdawalker/go.infra.composer/blob/ae8e1fb0390c47339d870f0f93337b18fddcec3a/deploycli/README.md#browser-ports).
+
 The browser workspace includes environment tabs, deployment history, before/after
 resource details, relationship inspection and a multi-level 3D topology. Use
 **New Environment** or **Open Environment** in the main menu to select the target;
