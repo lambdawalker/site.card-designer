@@ -54,10 +54,11 @@
       "Parameters": {
         "Value": "text",
         "Domain": "text",
+        "Provider": "text",
         "ZoneID": "text"
       },
       "Result": "text",
-      "Template": "{{if ne (lower .Value) \"auto\"}}{{.Value}}{{else if eq (lower .Domain) \"none\"}}none{{else if eq (lower .ZoneID) \"none\"}}{{reject \"enter a public DNS zone ID for automatic TLS, or paste an issued ACM certificate ARN for manual DNS\"}}{{else}}auto{{end}}"
+      "Template": "{{if ne (lower .Value) \"auto\"}}{{.Value}}{{else if eq (lower .Domain) \"none\"}}none{{else if and (eq .Provider \"route53\") (eq (lower .ZoneID) \"none\")}}{{reject \"enter a public Route 53 zone ID for automatic TLS, or paste an issued ACM certificate ARN for manual DNS\"}}{{else}}auto{{end}}"
     }
   },
   "Inputs": [
@@ -88,7 +89,7 @@
     {
       "Name": "ZoneID",
       "Label": "DNS zone ID",
-      "Help": "Use the selected provider's existing zone ID (Route 53: Z..., Cloudflare: 32 hexadecimal characters), or none for manual DNS. Cloudflare-managed records also need a Cloudflare API token in Credentials.",
+      "Help": "For automatic TLS with Cloudflare, leave none to look up the zone using your API token. You can enter a Cloudflare zone ID (32 hex characters) or Route 53 zone ID (Z...). With your own certificate, none means manual DNS.",
       "Kind": "text",
       "GitHubVariable": "BENCH_ZONE_ID",
       "Compose": {
@@ -119,6 +120,10 @@
           "Domain": {
             "Source": "field",
             "Name": "Domain"
+          },
+          "Provider": {
+            "Source": "field",
+            "Name": "DNSProvider"
           },
           "ZoneID": {
             "Source": "field",

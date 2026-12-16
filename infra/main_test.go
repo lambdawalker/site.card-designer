@@ -15,8 +15,9 @@ import (
 
 type cloudMocks struct {
 	sync.Mutex
-	inputs    map[string]resource.PropertyMap
-	resources map[string]pulumi.MockResourceArgs
+	inputs          map[string]resource.PropertyMap
+	resources       map[string]pulumi.MockResourceArgs
+	cloudflareZones map[string][]string
 }
 
 func (m *cloudMocks) NewResource(a pulumi.MockResourceArgs) (string, resource.PropertyMap, error) {
@@ -43,6 +44,17 @@ func (m *cloudMocks) NewResource(a pulumi.MockResourceArgs) (string, resource.Pr
 	return a.Name + "-id", out, nil
 }
 func (m *cloudMocks) Call(a pulumi.MockCallArgs) (resource.PropertyMap, error) {
+	if a.Token == "cloudflare:index/getZones:getZones" {
+		if m.cloudflareZones == nil || a.Args["status"].StringValue() != "active" {
+			return nil, fmt.Errorf("unexpected Cloudflare zone lookup: %v", a.Args)
+		}
+		name := a.Args["name"].StringValue()
+		zones := []any{}
+		for _, id := range m.cloudflareZones[name] {
+			zones = append(zones, map[string]any{"name": name, "id": id, "status": "active"})
+		}
+		return resource.NewPropertyMapFromMap(map[string]any{"results": zones}), nil
+	}
 	if strings.Contains(a.Token, "getRegion") {
 		return resource.NewPropertyMapFromMap(map[string]interface{}{"name": "us-east-1", "description": "test", "endpoint": "amazonaws.com"}), nil
 	}
@@ -53,11 +65,11 @@ func (m *cloudMocks) MethodCall(a pulumi.MockCallArgs) (resource.PropertyMap, er
 }
 
 func TestInfrastructureAuthAndCacheContracts(t *testing.T) {
-	runMockInfrastructure(t, nil)
+	runMockInfrastructure(t, nil, nil)
 }
 
 func TestNamedDeploymentWithDotsUsesStackNameForAWSResources(t *testing.T) {
-	m := runMockInfrastructure(t, map[string]string{"deploymentProject": "site.card-designer-otter"})
+	m := runMockInfrastructure(t, map[string]string{"deploymentProject": "site.card-designer-otter"}, nil)
 	if name := m.inputs["handler"]["name"].StringValue(); name != "test" {
 		t.Fatalf("Lambda name = %q, want the DNS-safe stack name", name)
 	}
@@ -66,7 +78,7 @@ func TestNamedDeploymentWithDotsUsesStackNameForAWSResources(t *testing.T) {
 	}
 }
 
-func runMockInfrastructure(t *testing.T, extraConfig map[string]string) *cloudMocks {
+func runMockInfrastructure(t *testing.T, extraConfig map[string]string, cloudflareZones map[string][]string) *cloudMocks {
 	t.Helper()
 	dir := t.TempDir()
 	for _, p := range []string{"infra", "backend", "web/dist", "dist/deploy"} {
@@ -85,7 +97,7 @@ func runMockInfrastructure(t *testing.T, extraConfig map[string]string) *cloudMo
 	f.Close()
 	os.WriteFile(filepath.Join(dir, "web/dist/index.html"), []byte("test"), 0600)
 	t.Chdir(filepath.Join(dir, "infra"))
-	m := &cloudMocks{inputs: map[string]resource.PropertyMap{}, resources: map[string]pulumi.MockResourceArgs{}}
+	m := &cloudMocks{inputs: map[string]resource.PropertyMap{}, resources: map[string]pulumi.MockResourceArgs{}, cloudflareZones: cloudflareZones}
 	e = pulumi.RunErr(run, pulumi.WithMocks("card-designer", "test", m), func(i *pulumi.RunInfo) {
 		i.Config = map[string]string{"card-designer:deploymentProject": "designer", "card-designer:deploymentEnvironment": "test", "card-designer:archive": "../dist/deploy/lambda.zip", "card-designer:domain": "none", "card-designer:certificatearn": "none", "card-designer:zoneid": "none"}
 		for key, value := range extraConfig {
@@ -199,7 +211,7 @@ func TestDNSRecords(t *testing.T) {
 			if tc.name == "legacy-route53" {
 				cfg["zoneid"], cfg["zoneId"] = "", tc.zone
 			}
-			m := runMockInfrastructure(t, cfg)
+			m := runMockInfrastructure(t, cfg, nil)
 			viewer := m.inputs["site"]["viewerCertificate"].ObjectValue()
 			if _, managed := m.resources["site-certificate"]; managed {
 				t.Fatal("an explicit certificate ARN or generated URL must not provision a certificate")
@@ -233,14 +245,22 @@ func TestDNSRecords(t *testing.T) {
 }
 
 func TestAutomaticSiteCertificate(t *testing.T) {
-	for _, tc := range []struct{ provider, zone, recordType string }{
-		{"route53", "ZABC123", "aws:route53/record:Record"},
-		{"cloudflare", "023e105f4ecef8ad9ca31a8372d0c353", "cloudflare:index/dnsRecord:DnsRecord"},
+	const cloudflareZoneID = "023e105f4ecef8ad9ca31a8372d0c353"
+	for _, tc := range []struct{ name, provider, zone, recordType string }{
+		{"route53", "route53", "ZABC123", "aws:route53/record:Record"},
+		{"cloudflare explicit zone", "cloudflare", cloudflareZoneID, "cloudflare:index/dnsRecord:DnsRecord"},
+		{"cloudflare zone lookup", "cloudflare", "none", "cloudflare:index/dnsRecord:DnsRecord"},
 	} {
-		t.Run(tc.provider, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
+			wantZone := tc.zone
+			var cloudflareZones map[string][]string
+			if tc.zone == "none" {
+				cloudflareZones = map[string][]string{"example.com": {cloudflareZoneID}}
+				wantZone = cloudflareZoneID
+			}
 			m := runMockInfrastructure(t, map[string]string{
 				"domain": "cards.example.com", "certificatearn": "auto", "zoneid": tc.zone, "dnsprovider": tc.provider,
-			})
+			}, cloudflareZones)
 			provider := m.inputs["site-certificate-us-east-1"]
 			if provider["region"].StringValue() != "us-east-1" ||
 				provider["allowedAccountIds"].ArrayValue()[0].StringValue() != "123456789012" {
@@ -252,7 +272,7 @@ func TestAutomaticSiteCertificate(t *testing.T) {
 			}
 			record := m.inputs["site-certificate-dns"]
 			if m.resources["site-certificate-dns"].TypeToken != tc.recordType ||
-				record["zoneId"].StringValue() != tc.zone || record["type"].StringValue() != "CNAME" {
+				record["zoneId"].StringValue() != wantZone || record["type"].StringValue() != "CNAME" {
 				t.Fatal("validation record must use the configured DNS zone")
 			}
 			if tc.provider == "cloudflare" {
@@ -274,8 +294,34 @@ func TestAutomaticSiteCertificate(t *testing.T) {
 				viewer["acmCertificateArn"].StringValue() != "arn:aws:mock::123456789012:site-certificate" {
 				t.Fatal("CloudFront must wait for the issued ACM certificate")
 			}
-			if m.resources["site-dns"].TypeToken != tc.recordType {
+			if m.resources["site-dns"].TypeToken != tc.recordType || m.inputs["site-dns"]["zoneId"].StringValue() != wantZone {
 				t.Fatal("the custom hostname must still point to CloudFront")
+			}
+		})
+	}
+}
+
+func TestFindCloudflareZone(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		zones               map[string][]string
+		wantZone, wantError string
+	}{
+		{"closest match", map[string][]string{"cards.example.com": {"child"}, "example.com": {"parent"}}, "child", ""},
+		{"no accessible zone", map[string][]string{}, "", "no active Cloudflare zone"},
+		{"ambiguous zone", map[string][]string{"example.com": {"first", "second"}}, "", "multiple active Cloudflare zones"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &cloudMocks{inputs: map[string]resource.PropertyMap{}, resources: map[string]pulumi.MockResourceArgs{}, cloudflareZones: tc.zones}
+			err := pulumi.RunErr(func(ctx *pulumi.Context) error {
+				zone, err := findCloudflareZone(ctx, "data.cards.example.com")
+				if err == nil && zone != tc.wantZone {
+					return fmt.Errorf("resolved zone %q, want %q", zone, tc.wantZone)
+				}
+				return err
+			}, pulumi.WithMocks("card-designer", "test", m))
+			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("lookup error = %v, want %q", err, tc.wantError)
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws"
@@ -10,6 +11,33 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
 )
+
+func findCloudflareZone(ctx *pulumi.Context, hostname string) (string, error) {
+	// Check the hostname and its parent zones in order of specificity.
+	for candidate := strings.ToLower(hostname); strings.Contains(candidate, "."); _, candidate, _ = strings.Cut(candidate, ".") {
+		zones, err := cloudflare.LookupZones(ctx, &cloudflare.LookupZonesArgs{
+			Name:   pulumi.StringRef(candidate),
+			Status: pulumi.StringRef("active"),
+		})
+		if err != nil {
+			return "", fmt.Errorf("look up Cloudflare zone %s (requires Zone Read or an explicit zone ID): %w", candidate, err)
+		}
+		zoneID := ""
+		for _, zone := range zones.Results {
+			if zone.Id == "" || !strings.EqualFold(zone.Name, candidate) {
+				continue
+			}
+			if zoneID != "" && zoneID != zone.Id {
+				return "", fmt.Errorf("multiple active Cloudflare zones match %s. Enter the intended DNS zone ID", candidate)
+			}
+			zoneID = zone.Id
+		}
+		if zoneID != "" {
+			return zoneID, nil
+		}
+	}
+	return "", fmt.Errorf("no active Cloudflare zone accessible to the token contains %s. Check the token's zone access or enter the DNS zone ID", hostname)
+}
 
 func provisionSiteCertificate(ctx *pulumi.Context, hostname, zoneID, dnsProvider, account string, tags pulumi.StringMap, child pulumi.ResourceOption) (pulumi.StringOutput, error) {
 	// CloudFront uses ACM in us-east-1 even when the application runs elsewhere.

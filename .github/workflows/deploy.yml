@@ -76,7 +76,7 @@ jobs:
             route53|cloudflare) ;;
             *) echo "DNS_PROVIDER must be route53 or cloudflare"; exit 1 ;;
           esac
-          if [[ "$DNS_PROVIDER" == cloudflare && "$DOMAIN" != none && "$ZONE" != none ]]; then
+          if [[ "$DNS_PROVIDER" == cloudflare && "${DOMAIN,,}" != none && ( "${ZONE,,}" != none || "${CERTIFICATE,,}" == auto ) ]]; then
             test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN secret"; exit 1; }
           fi
           if [[ "$ACTION" == deploy ]]; then approval+=(--approve); fi
