@@ -194,9 +194,12 @@ For recovery of standalone deployments, follow the
 from the previous revision. Its `migrate` command converts the original Card
 Designer wizard's records to standalone Composer records.
 
-After interruption, rerun the same command after fixing the reported problem.
-Do not delete locks until the previous writer is confirmed stopped. Restore
-missing state through S3 version history/Pulumi recovery, not stack recreation.
+To interrupt a deployment, choose **Stop wizard** in the browser or press
+Ctrl+C in the launching terminal and wait for it to exit. If a forced stop
+leaves `workspace.lock` behind, read the PID in that file and verify that the
+previous Composer operation and its Pulumi process have stopped. Remove only
+the lock file named in the error and run a fresh preview. Restore missing state
+through S3 version history or Pulumi recovery.
 The old revision and untouched original records are rollback material before
 apply. After apply, review a fresh preview before changing tooling versions; cloud
 changes are not transactional rollback. Back up new central records, local vault
