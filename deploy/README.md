@@ -195,11 +195,13 @@ from the previous revision. Its `migrate` command converts the original Card
 Designer wizard's records to standalone Composer records.
 
 To interrupt a deployment, choose **Stop wizard** in the browser or press
-Ctrl+C in the launching terminal and wait for it to exit. If a forced stop
-leaves `workspace.lock` behind, read the PID in that file and verify that the
-previous Composer operation and its Pulumi process have stopped. Remove only
-the lock file named in the error and run a fresh preview. Restore missing state
-through S3 version history or Pulumi recovery.
+Ctrl+C in the launching terminal and wait for it to exit. A forced stop can
+leave `workspace.lock` at the deployment root or `operation.lock` under
+`environments/<environment>/`. Use the path in the error to identify the
+blocked lock. Check the PID recorded in the file, if present, and verify that
+the previous Composer and Pulumi processes have stopped. Remove only that lock
+and run a fresh preview. Restore missing state through S3 version history or
+Pulumi recovery.
 The old revision and untouched original records are rollback material before
 apply. After apply, review a fresh preview before changing tooling versions; cloud
 changes are not transactional rollback. Back up new central records, local vault
