@@ -78,8 +78,8 @@
     },
     {
       "Name": "CertificateARN",
-      "Label": "CloudFront ACM certificate ARN",
-      "Help": "Use an ISSUED us-east-1 certificate for the hostname, or none with the generated URL.",
+      "Label": "CloudFront TLS certificate",
+      "Help": "Enter auto to issue a certificate using the selected public DNS zone, an existing ISSUED ACM ARN in us-east-1 in this AWS account, or none for the generated URL.",
       "Kind": "text",
       "GitHubVariable": "BENCH_CERTIFICATE_ARN",
       "Compose": {
@@ -153,6 +153,9 @@
     "web-policy": "Restricts website object reads to CloudFront and requires TLS.",
     "data-tls": "Requires TLS for the private data bucket.",
     "site-dns": "Points the custom website hostname to CloudFront.",
+    "site-certificate": "Provides a public ACM certificate for CloudFront in us-east-1.",
+    "site-certificate-dns": "Proves control of the website hostname and allows ACM to renew its certificate.",
+    "site-certificate-validation": "Waits for ACM to issue the certificate before CloudFront attaches it.",
     "web-private": "Blocks public access for the web bucket.",
     "web-encryption": "Enables encryption at rest for the web bucket.",
     "web-versions": "Enables versioned recovery for the web bucket.",

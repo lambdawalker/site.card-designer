@@ -9,10 +9,11 @@ func TestWebsiteSettings(t *testing.T) {
 		valid              bool
 	}{
 		{"", "", "", true}, {"cards.example.com", cert, "", true}, {"cards.example.com", cert, "ZABC123", true},
+		{"cards.example.com", "auto", "ZABC123", true}, {"cards.example.com", "auto", "", false},
 		{"https://cards.example.com", cert, "", false}, {"cards.example.com", "", "", false},
 		{"cards.example.com", "arn:aws:acm:us-east-2:123456789012:certificate/abc", "", false},
 		{"cards.example.com", "arn:aws:acm:us-east-1:999999999999:certificate/abc", "", false},
-		{"", "", "ZABC", false},
+		{"", "", "ZABC", false}, {"", "auto", "ZABC", false},
 	} {
 		if err := validateSiteSettings(tc.domain, tc.cert, tc.zone, "123456789012", "route53"); (err == nil) != tc.valid {
 			t.Fatalf("%+v: %v", tc, err)

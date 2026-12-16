@@ -65,9 +65,6 @@ func run(ctx *pulumi.Context) error {
 	if archive == "" {
 		archive = "../backend/bootstrap.zip"
 	}
-	if domain != "" && cert == "" {
-		return fmt.Errorf("domain requires an ISSUED ACM certificate ARN in us-east-1; validate it before preview")
-	}
 	app := &pulumi.ResourceState{}
 	if err := ctx.RegisterComponentResource(applicationType, "card-designer", app); err != nil {
 		return err
@@ -117,7 +114,14 @@ func run(ctx *pulumi.Context) error {
 	aliases := pulumi.StringArray{}
 	if domain != "" {
 		aliases = append(aliases, pulumi.String(domain))
-		viewer = &cloudfront.DistributionViewerCertificateArgs{AcmCertificateArn: pulumi.String(cert), SslSupportMethod: pulumi.String("sni-only"), MinimumProtocolVersion: pulumi.String("TLSv1.2_2021")}
+		var certificateARN pulumi.StringInput = pulumi.String(cert)
+		if cert == "auto" {
+			certificateARN, err = provisionSiteCertificate(ctx, domain, zone, provider, identity.AccountId, tags, child)
+			if err != nil {
+				return err
+			}
+		}
+		viewer = &cloudfront.DistributionViewerCertificateArgs{AcmCertificateArn: certificateARN, SslSupportMethod: pulumi.String("sni-only"), MinimumProtocolVersion: pulumi.String("TLSv1.2_2021")}
 	}
 	workerHeaders, err := cloudfront.NewResponseHeadersPolicy(ctx, "worker-sandbox", &cloudfront.ResponseHeadersPolicyArgs{Name: pulumi.String(name + "-worker"), SecurityHeadersConfig: &cloudfront.ResponseHeadersPolicySecurityHeadersConfigArgs{ContentSecurityPolicy: &cloudfront.ResponseHeadersPolicySecurityHeadersConfigContentSecurityPolicyArgs{ContentSecurityPolicy: pulumi.String("default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'; worker-src 'none'"), Override: pulumi.Bool(true)}}}, child)
 	if err != nil {

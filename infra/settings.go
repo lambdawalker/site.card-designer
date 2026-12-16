@@ -51,8 +51,12 @@ func validateSiteSettings(domain, cert, zone, account, provider string) error {
 			return fmt.Errorf("invalid website hostname")
 		}
 	}
-	if !regexp.MustCompile(`^arn:aws:acm:us-east-1:` + regexp.QuoteMeta(account) + `:certificate/[A-Za-z0-9-]+$`).MatchString(cert) {
-		return fmt.Errorf("custom hostname requires an ISSUED us-east-1 ACM certificate in the deployment account")
+	if cert == "auto" {
+		if zone == "" {
+			return fmt.Errorf("automatic TLS for %s requires a public DNS zone ID for %s", domain, provider)
+		}
+	} else if !regexp.MustCompile(`^arn:aws:acm:us-east-1:` + regexp.QuoteMeta(account) + `:certificate/[A-Za-z0-9-]+$`).MatchString(cert) {
+		return fmt.Errorf("for %s, set CloudFront TLS certificate to auto with a public DNS zone ID, or enter an ISSUED us-east-1 ACM certificate ARN in AWS account %s", domain, account)
 	}
 	if zone != "" {
 		if provider == "route53" && !regexp.MustCompile(`^Z[A-Z0-9]+$`).MatchString(zone) {

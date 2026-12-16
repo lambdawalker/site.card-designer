@@ -30,6 +30,16 @@ func (m *cloudMocks) NewResource(a pulumi.MockResourceArgs) (string, resource.Pr
 			out[resource.PropertyKey(k)] = resource.NewStringProperty(v)
 		}
 	}
+	if a.Name == "site-certificate" {
+		out["domainValidationOptions"] = resource.NewPropertyMapFromMap(map[string]any{
+			"options": []any{map[string]any{
+				"domainName":          "cards.example.com",
+				"resourceRecordName":  "_token.cards.example.com.",
+				"resourceRecordType":  "CNAME",
+				"resourceRecordValue": "_value.acm-validations.aws.",
+			}},
+		})["options"]
+	}
 	return a.Name + "-id", out, nil
 }
 func (m *cloudMocks) Call(a pulumi.MockCallArgs) (resource.PropertyMap, error) {
@@ -190,6 +200,17 @@ func TestDNSRecords(t *testing.T) {
 				cfg["zoneid"], cfg["zoneId"] = "", tc.zone
 			}
 			m := runMockInfrastructure(t, cfg)
+			viewer := m.inputs["site"]["viewerCertificate"].ObjectValue()
+			if _, managed := m.resources["site-certificate"]; managed {
+				t.Fatal("an explicit certificate ARN or generated URL must not provision a certificate")
+			}
+			if tc.domain == "" {
+				if !viewer["cloudfrontDefaultCertificate"].BoolValue() {
+					t.Fatal("the generated URL must use the default CloudFront certificate")
+				}
+			} else if viewer["acmCertificateArn"].StringValue() != cfg["certificatearn"] {
+				t.Fatal("CloudFront must use the supplied ACM ARN")
+			}
 			if typ := m.resources["site-dns"].TypeToken; typ != tc.typ {
 				t.Fatalf("DNS type = %q, want %q", typ, tc.typ)
 			}
@@ -209,4 +230,62 @@ func TestDNSRecords(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAutomaticSiteCertificate(t *testing.T) {
+	for _, tc := range []struct{ provider, zone, recordType string }{
+		{"route53", "ZABC123", "aws:route53/record:Record"},
+		{"cloudflare", "023e105f4ecef8ad9ca31a8372d0c353", "cloudflare:index/dnsRecord:DnsRecord"},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			m := runMockInfrastructure(t, map[string]string{
+				"domain": "cards.example.com", "certificatearn": "auto", "zoneid": tc.zone, "dnsprovider": tc.provider,
+			})
+			provider := m.inputs["site-certificate-us-east-1"]
+			if provider["region"].StringValue() != "us-east-1" ||
+				provider["allowedAccountIds"].ArrayValue()[0].StringValue() != "123456789012" {
+				t.Fatal("CloudFront certificate must be created in us-east-1 in the deployment account")
+			}
+			cert := m.inputs["site-certificate"]
+			if cert["domainName"].StringValue() != "cards.example.com" || cert["validationMethod"].StringValue() != "DNS" {
+				t.Fatal("certificate must use DNS validation for the website hostname")
+			}
+			record := m.inputs["site-certificate-dns"]
+			if m.resources["site-certificate-dns"].TypeToken != tc.recordType ||
+				record["zoneId"].StringValue() != tc.zone || record["type"].StringValue() != "CNAME" {
+				t.Fatal("validation record must use the configured DNS zone")
+			}
+			if tc.provider == "cloudflare" {
+				if record["name"].StringValue() != "_token.cards.example.com" ||
+					record["content"].StringValue() != "_value.acm-validations.aws." || record["proxied"].BoolValue() {
+					t.Fatal("Cloudflare validation record must be DNS-only")
+				}
+			} else if record["name"].StringValue() != "_token.cards.example.com." ||
+				record["records"].ArrayValue()[0].StringValue() != "_value.acm-validations.aws." {
+				t.Fatal("Route 53 validation must publish the ACM CNAME")
+			}
+			validation := m.resources["site-certificate-validation"]
+			if !hasDependency(validation.RegisterRPC.GetDependencies(), "site-certificate-dns") {
+				t.Fatal("certificate validation must wait for the DNS record")
+			}
+			viewerDeps := m.resources["site"].RegisterRPC.GetPropertyDependencies()["viewerCertificate"].GetUrns()
+			viewer := m.inputs["site"]["viewerCertificate"].ObjectValue()
+			if !hasDependency(viewerDeps, "site-certificate-validation") ||
+				viewer["acmCertificateArn"].StringValue() != "arn:aws:mock::123456789012:site-certificate" {
+				t.Fatal("CloudFront must wait for the issued ACM certificate")
+			}
+			if m.resources["site-dns"].TypeToken != tc.recordType {
+				t.Fatal("the custom hostname must still point to CloudFront")
+			}
+		})
+	}
+}
+
+func hasDependency(urns []string, name string) bool {
+	for _, urn := range urns {
+		if strings.HasSuffix(urn, "::"+name) {
+			return true
+		}
+	}
+	return false
 }
