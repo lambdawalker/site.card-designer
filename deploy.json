@@ -49,6 +49,16 @@
       },
       "Result": "text",
       "Template": "{{.Value}}"
+    },
+    "websiteCertificate": {
+      "Parameters": {
+        "Value": "text",
+        "Domain": "text",
+        "Provider": "text",
+        "ZoneID": "text"
+      },
+      "Result": "text",
+      "Template": "{{if ne (lower .Value) \"auto\"}}{{.Value}}{{else if eq (lower .Domain) \"none\"}}none{{else if and (eq .Provider \"route53\") (eq (lower .ZoneID) \"none\")}}{{reject \"enter a public Route 53 zone ID for automatic TLS, or paste an issued ACM certificate ARN for manual DNS\"}}{{else}}auto{{end}}"
     }
   },
   "Inputs": [
@@ -77,11 +87,11 @@
       }
     },
     {
-      "Name": "CertificateARN",
-      "Label": "CloudFront TLS certificate",
-      "Help": "Enter auto to issue a certificate using the selected public DNS zone, an existing ISSUED ACM ARN in us-east-1 in this AWS account, or none for the generated URL.",
+      "Name": "ZoneID",
+      "Label": "DNS zone ID",
+      "Help": "For automatic TLS with Cloudflare, leave none to look up the zone using your API token. You can enter a Cloudflare zone ID (32 hex characters) or Route 53 zone ID (Z...). With your own certificate, none means manual DNS.",
       "Kind": "text",
-      "GitHubVariable": "BENCH_CERTIFICATE_ARN",
+      "GitHubVariable": "BENCH_ZONE_ID",
       "Compose": {
         "Function": "optionalSetting",
         "DefaultInput": "none",
@@ -94,18 +104,30 @@
       }
     },
     {
-      "Name": "ZoneID",
-      "Label": "DNS zone ID",
-      "Help": "Use the selected provider's existing zone ID (Route 53: Z..., Cloudflare: 32 hexadecimal characters), or none for manual DNS. Cloudflare-managed records also need a Cloudflare API token in Credentials.",
+      "Name": "CertificateARN",
+      "Label": "CloudFront TLS certificate",
+      "Help": "Auto uses the public DNS zone to issue a certificate for a custom hostname. The generated URL uses CloudFront's certificate. To use your own certificate, enter an issued ACM ARN from us-east-1 in this AWS account.",
       "Kind": "text",
-      "GitHubVariable": "BENCH_ZONE_ID",
+      "GitHubVariable": "BENCH_CERTIFICATE_ARN",
       "Compose": {
-        "Function": "optionalSetting",
-        "DefaultInput": "none",
+        "Function": "websiteCertificate",
+        "DefaultInput": "auto",
         "UseLegacyValueAsInput": true,
         "Parameters": {
           "Value": {
             "Source": "userInput"
+          },
+          "Domain": {
+            "Source": "field",
+            "Name": "Domain"
+          },
+          "Provider": {
+            "Source": "field",
+            "Name": "DNSProvider"
+          },
+          "ZoneID": {
+            "Source": "field",
+            "Name": "ZoneID"
           }
         }
       }

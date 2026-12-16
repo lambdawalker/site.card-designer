@@ -61,6 +61,12 @@ func run(ctx *pulumi.Context) error {
 	if err := validateSiteSettings(domain, cert, zone, identity.AccountId, provider); err != nil {
 		return err
 	}
+	if provider == "cloudflare" && cert == "auto" && zone == "" {
+		zone, err = findCloudflareZone(ctx, domain)
+		if err != nil {
+			return err
+		}
+	}
 	archive := c.Get("archive")
 	if archive == "" {
 		archive = "../backend/bootstrap.zip"

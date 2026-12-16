@@ -52,7 +52,7 @@ func validateSiteSettings(domain, cert, zone, account, provider string) error {
 		}
 	}
 	if cert == "auto" {
-		if zone == "" {
+		if zone == "" && provider == "route53" {
 			return fmt.Errorf("automatic TLS for %s requires a public DNS zone ID for %s", domain, provider)
 		}
 	} else if !regexp.MustCompile(`^arn:aws:acm:us-east-1:` + regexp.QuoteMeta(account) + `:certificate/[A-Za-z0-9-]+$`).MatchString(cert) {
