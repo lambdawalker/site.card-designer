@@ -49,6 +49,15 @@
       },
       "Result": "text",
       "Template": "{{.Value}}"
+    },
+    "websiteCertificate": {
+      "Parameters": {
+        "Value": "text",
+        "Domain": "text",
+        "ZoneID": "text"
+      },
+      "Result": "text",
+      "Template": "{{if ne (lower .Value) \"auto\"}}{{.Value}}{{else if eq (lower .Domain) \"none\"}}none{{else if eq (lower .ZoneID) \"none\"}}{{reject \"enter a public DNS zone ID for automatic TLS, or paste an issued ACM certificate ARN for manual DNS\"}}{{else}}auto{{end}}"
     }
   },
   "Inputs": [
@@ -77,23 +86,6 @@
       }
     },
     {
-      "Name": "CertificateARN",
-      "Label": "CloudFront TLS certificate",
-      "Help": "Enter auto to issue a certificate using the selected public DNS zone, an existing ISSUED ACM ARN in us-east-1 in this AWS account, or none for the generated URL.",
-      "Kind": "text",
-      "GitHubVariable": "BENCH_CERTIFICATE_ARN",
-      "Compose": {
-        "Function": "optionalSetting",
-        "DefaultInput": "none",
-        "UseLegacyValueAsInput": true,
-        "Parameters": {
-          "Value": {
-            "Source": "userInput"
-          }
-        }
-      }
-    },
-    {
       "Name": "ZoneID",
       "Label": "DNS zone ID",
       "Help": "Use the selected provider's existing zone ID (Route 53: Z..., Cloudflare: 32 hexadecimal characters), or none for manual DNS. Cloudflare-managed records also need a Cloudflare API token in Credentials.",
@@ -106,6 +98,31 @@
         "Parameters": {
           "Value": {
             "Source": "userInput"
+          }
+        }
+      }
+    },
+    {
+      "Name": "CertificateARN",
+      "Label": "CloudFront TLS certificate",
+      "Help": "Auto uses the public DNS zone to issue a certificate for a custom hostname. The generated URL uses CloudFront's certificate. To use your own certificate, enter an issued ACM ARN from us-east-1 in this AWS account.",
+      "Kind": "text",
+      "GitHubVariable": "BENCH_CERTIFICATE_ARN",
+      "Compose": {
+        "Function": "websiteCertificate",
+        "DefaultInput": "auto",
+        "UseLegacyValueAsInput": true,
+        "Parameters": {
+          "Value": {
+            "Source": "userInput"
+          },
+          "Domain": {
+            "Source": "field",
+            "Name": "Domain"
+          },
+          "ZoneID": {
+            "Source": "field",
+            "Name": "ZoneID"
           }
         }
       }

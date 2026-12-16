@@ -119,8 +119,8 @@ both wizard interfaces:
 | --- | --- |
 | `--dnsprovider` | `route53` or `cloudflare`; selected explicitly on first setup and saved per environment |
 | `--domain` | Full hostname or `none` |
-| `--certificatearn` | `auto` for a stack-managed certificate, an existing ISSUED ACM certificate ARN in us-east-1 in the deployment account, or `none` for the generated URL |
 | `--zoneid` | Existing zone ID for the selected provider: Route 53 `Z...` or Cloudflare 32-character hexadecimal ID; `none` for manual DNS |
+| `--certificatearn` | Wizard default: `auto`. You can enter an issued ACM certificate ARN in us-east-1 in the deployment account or use `none` for the generated URL |
 
 First-time browser setup shows **Public DNS provider** with **AWS Route 53** and
 **Cloudflare** choices. The terminal offers the same choices. Select the provider serving your domain,
@@ -128,12 +128,13 @@ even if you registered it elsewhere. Route 53 creates the existing `site-dns`
 alias; Cloudflare creates a DNS-only CNAME pointing at CloudFront. CloudFront
 continues to handle HTTPS in either case.
 
-To issue a certificate during deployment, enter `auto` in **CloudFront TLS
-certificate** and enter the existing authoritative public DNS zone ID.
-The stack requests an ACM certificate in us-east-1, creates its DNS validation
-CNAME and waits for issuance before attaching it to CloudFront. Keep the
-validation record for ACM renewal. The deployment identity needs ACM permissions
-in us-east-1 in addition to its access to the selected DNS zone.
+For a custom hostname, enter the existing authoritative public DNS zone ID
+and leave **CloudFront TLS certificate** set to `auto`. The stack requests an
+ACM certificate in us-east-1, creates its DNS validation CNAME and waits for
+issuance before attaching it to CloudFront. Keep the validation record for ACM
+renewal. The deployment identity needs ACM permissions in us-east-1 in addition
+to its access to the selected DNS zone. The wizard prefills the saved certificate
+setting for existing environments.
 
 For Cloudflare-managed DNS, enter a zone-scoped API token with DNS write access
 in the browser's **Credentials** panel. Composer stores it in the encrypted local
@@ -141,7 +142,8 @@ vault and passes it to Pulumi. Terminal and CI runs can supply
 `CLOUDFLARE_API_TOKEN` through the environment. Never put the token in `deploy.json`
 or a command-line argument. Selecting Cloudflare does not require a token when
 using manual DNS (`--zoneid none`) or the generated URL (`--domain none` and
-certificate/zone `none`); no DNS resource is created in those cases.
+`--zoneid none`). With the generated URL, `auto` resolves to `none` and
+CloudFront supplies the certificate.
 
 With manual DNS, supply an issued certificate covering the hostname and point
 the hostname to the stack's CloudFront domain before expecting readiness. Pulumi
