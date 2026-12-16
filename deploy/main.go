@@ -78,7 +78,12 @@ func run(ctx context.Context, args []string) error {
 	if err = build.Run(); err != nil {
 		return err
 	}
-	cli := exec.CommandContext(ctx, binary, args...)
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	// Composer shares this console and handles Ctrl+C itself. Wait for it to
+	// release deployment locks instead of killing it when our context ends.
+	cli := exec.Command(binary, args...)
 	cli.Dir = root
 	cli.Stdin = os.Stdin
 	cli.Stdout = os.Stdout
