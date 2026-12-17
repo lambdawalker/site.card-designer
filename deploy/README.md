@@ -113,8 +113,8 @@ record the earlier deployment integration.
 In the Settings of the shared index or an environment, open **Domain → Edit
 domain settings**. **Enable custom domain** sets one public base domain for
 the named deployment. Composer gives the index and each environment a separate
-hostname. CloudFront issues the site's certificate automatically when it uses
-the Composer hostname.
+hostname. The site requests an ACM certificate for its Composer hostname and
+attaches it to CloudFront.
 
 The site also accepts an explicit website hostname, which takes precedence
 over Composer's generated environment hostname. Leave **Website hostname**
