@@ -95,11 +95,19 @@ check that reparenting produces no resource deletions or replacements. Attachmen
 hints let older inventories display API, Cognito and IAM/Lambda relationships
 even when dependency information is missing.
 
-The wizard and newly generated HTML reports show the CloudFront distribution
-(`site`) as a globe, the origin access control (`web-access`) as a padlock and
-the response headers policy (`worker-sandbox`) as a sealed plaque. Restart
-the updated wizard to see these icons in saved inventories. Existing standalone
-reports retain their embedded artwork until you generate a new report.
+The wizard and HTML reports use the same icons in the artifact tree and
+matching 3D models in **Topology**. Restart the updated wizard to see them in
+saved inventories without redeploying. Generate a new report to update the
+artwork in a standalone HTML file.
+
+| Resource | How to recognize it |
+| --- | --- |
+| CloudFront distribution, origin access control and response headers policy | Globe, padlock and violet policy plaque |
+| S3 public access block | Bucket with a padlocked lid |
+| S3 encryption and versioning | Key or clock above an open bucket |
+| S3 bucket policy | Green plaque with a bucket emblem |
+| Individual S3 object | Green sheet with a folded corner |
+| Cognito sign-in domain | Open ruby door with a user profile |
 
 In **Topology**, the **web** bucket summarizes site uploads once it has at
 least eight files. Expand its file count to browse 19 at a time. To inspect one
