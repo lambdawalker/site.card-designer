@@ -167,6 +167,31 @@ on the next setup. Keep Route 53 and the existing zone to preserve that record.
 Switching providers on an existing deployment changes the managed DNS resource;
 review the delete/create plan and DNS delegation before applying.
 
+## DNS diagnostics
+
+From the checkout that launched the wizard, run:
+
+```powershell
+.\deploy.bat diagnose-dns --environment dev
+```
+
+On macOS or Linux, run `./deploy.sh diagnose-dns --environment dev`.
+The command uses the checkout's linked deployment and the saved website hostname.
+Use `--project` to select a deployment explicitly or `--hostname` if the website
+hostname has yet to be saved.
+
+Use the same Cloudflare API token as the failing environment. The command reads
+`CLOUDFLARE_API_TOKEN` from the current terminal or prompts for it with input
+hidden. Use `--dns-only` to skip the Cloudflare API calls. The wizard vault
+is checked for file presence only. The Cloudflare checks list matching zones
+and report their status and HTTP error codes.
+
+Share the `.deploy/dns-diagnostic-*.json` file printed by the command.
+It contains the checkout revision, selected DNS settings, saved index endpoint
+host, nameservers from the system resolver, and matching Cloudflare zone statuses.
+Token values, account IDs, zone IDs, certificate ARNs, and raw API responses
+are excluded. The command uses read-only DNS and Cloudflare queries.
+
 ## Builds and approval
 
 Composer runs the asset builder before Lambda compilation. `dist/deploy/` holds

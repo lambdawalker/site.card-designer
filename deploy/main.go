@@ -33,6 +33,9 @@ func run(ctx context.Context, args []string) error {
 	if len(args) > 0 && args[0] == "migrate" {
 		return migrateLegacy(root)
 	}
+	if len(args) > 0 && args[0] == "diagnose-dns" {
+		return diagnoseDNS(ctx, root, args[1:])
+	}
 	args, err = normalizeArgs(args)
 	if err != nil {
 		return err
