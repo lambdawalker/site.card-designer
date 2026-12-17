@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/lambdawalker/go.infra.composer/reporting"
+	"github.com/lambdawalker/go.infra.composer/reporting/pulumicli"
 )
 
 // Exercise the pinned reporting module with this application's manifest and an
@@ -65,6 +66,31 @@ func TestSavedInventoryTopology(t *testing.T) {
 	for _, artifact := range report.Artifacts {
 		if artifact.Parent != "" {
 			t.Fatalf("presentation changed Pulumi parent of %s", artifact.Name)
+		}
+	}
+}
+
+func TestWebsiteAssetsAttachToWebBucketWithoutMovingResources(t *testing.T) {
+	const app = "urn:pulumi:dev::card-designer::card-designer:app:CardDesigner"
+	const bucket = app + "$aws:s3/bucketV2:BucketV2::"
+	const object = app + "$aws:s3/bucketObjectv2:BucketObjectv2::asset-"
+	plan := `{"resourcePlans":{
+		"` + app + `::card-designer":{"goal":{"custom":false,"type":"card-designer:app:CardDesigner"}},
+		"` + bucket + `web":{"goal":{"custom":true,"type":"aws:s3/bucketV2:BucketV2","parent":"` + app + `::card-designer"}},
+		"` + bucket + `data":{"goal":{"custom":true,"type":"aws:s3/bucketV2:BucketV2","parent":"` + app + `::card-designer"}},
+		"` + object + `index.html":{"steps":["create"],"goal":{"custom":true,"type":"aws:s3/bucketObjectv2:BucketObjectv2","parent":"` + app + `::card-designer","propertyDependencies":{"bucket":["` + bucket + `web"]}}}
+	}}`
+	items, err := pulumicli.ApplyPlanDependencies(nil, strings.NewReader(plan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachments := reporting.ResolveAttachments(items, nil)
+	if len(items) != 4 || len(attachments) != 1 || attachments[object+"index.html"] != bucket+"web" {
+		t.Fatalf("unexpected website inventory or attachments: %v, %v", items, attachments)
+	}
+	for _, a := range items {
+		if a.Key == object+"index.html" && (a.Parent != app+"::card-designer" || a.PlannedAction != "create") {
+			t.Fatalf("grouping changed Pulumi ownership or plan: %+v", a)
 		}
 	}
 }
