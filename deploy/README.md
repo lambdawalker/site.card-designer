@@ -95,6 +95,12 @@ check that reparenting produces no resource deletions or replacements. Attachmen
 hints let older inventories display API, Cognito and IAM/Lambda relationships
 even when dependency information is missing.
 
+The wizard and newly generated HTML reports show the CloudFront distribution
+(`site`) as a globe, the origin access control (`web-access`) as a padlock and
+the response headers policy (`worker-sandbox`) as a sealed plaque. Restart
+the updated wizard to see these icons in saved inventories. Existing standalone
+reports retain their embedded artwork until you generate a new report.
+
 In **Topology**, the **web** bucket summarizes site uploads once it has at
 least eight files. Expand its file count to browse 19 at a time. To inspect one
 upload, enter its path in **Find artifact** and press Enter. **Changes only**
