@@ -51,6 +51,7 @@ jobs:
         env:
           BENCH_DEPLOYMENT_RECORD: ${{ vars.BENCH_DEPLOYMENT_RECORD }}
           BENCH_INDEX_RECORD: ${{ vars.BENCH_INDEX_RECORD }}
+          BENCH_DOMAIN_RECORD: ${{ vars.BENCH_DOMAIN_RECORD }}
         run: python3 .github/scripts/restore-composer-index.py
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -76,7 +77,8 @@ jobs:
             route53|cloudflare) ;;
             *) echo "DNS_PROVIDER must be route53 or cloudflare"; exit 1 ;;
           esac
-          if [[ "$DNS_PROVIDER" == cloudflare && "${DOMAIN,,}" != none && ( "${ZONE,,}" != none || "${CERTIFICATE,,}" == auto ) ]]; then
+          if [[ "$DNS_PROVIDER" == cloudflare && "${DOMAIN,,}" != none && ( "${ZONE,,}" != none || "${CERTIFICATE,,}" == auto ) ]] ||
+             [[ "${DOMAIN,,}" == none && "$COMPOSER_CLOUDFLARE_DOMAIN" == true ]]; then
             test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN secret"; exit 1; }
           fi
           if [[ "$ACTION" == deploy ]]; then approval+=(--approve); fi

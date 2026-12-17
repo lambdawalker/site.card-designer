@@ -58,6 +58,19 @@ func run(ctx *pulumi.Context) error {
 	cert := configSetting(c, "certificatearn", "certificateArn")
 	zone := configSetting(c, "zoneid", "zoneId")
 	provider := dnsProvider(c.Get("dnsprovider"))
+	if configured := c.Get("deploymentHostname"); domain == "" && configured != "" {
+		domain = configured
+		if cert == "" {
+			cert = "auto"
+		}
+		zone, provider = c.Get("deploymentDNSZoneID"), c.Get("deploymentDNSProvider")
+		if provider == "route53" && zone == "" {
+			zone, err = findRoute53Zone(ctx, c.Get("deploymentDomain"))
+			if err != nil {
+				return err
+			}
+		}
+	}
 	if err := validateSiteSettings(domain, cert, zone, identity.AccountId, provider); err != nil {
 		return err
 	}

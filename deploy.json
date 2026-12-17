@@ -72,7 +72,7 @@
     {
       "Name": "Domain",
       "Label": "Website hostname",
-      "Help": "Enter a full hostname, such as cards.example.com, or none for the generated CloudFront URL.",
+      "Help": "Enter a website-specific hostname, such as cards.example.com, or leave none to use Composer's Domain settings. When custom domains are disabled, the site uses its generated CloudFront URL.",
       "Kind": "text",
       "GitHubVariable": "BENCH_DOMAIN",
       "Compose": {

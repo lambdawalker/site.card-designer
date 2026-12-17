@@ -44,6 +44,17 @@ func (m *cloudMocks) NewResource(a pulumi.MockResourceArgs) (string, resource.Pr
 	return a.Name + "-id", out, nil
 }
 func (m *cloudMocks) Call(a pulumi.MockCallArgs) (resource.PropertyMap, error) {
+	switch a.Token {
+	case "aws:route53/getZones:getZones":
+		return resource.NewPropertyMapFromMap(map[string]any{"ids": []string{"ZPRIVATE", "ZPUBLIC"}}), nil
+	case "aws:route53/getZone:getZone":
+		id := a.Args["zoneId"].StringValue()
+		name := "example.com."
+		if id == "ZPRIVATE" {
+			name = "cards.example.com."
+		}
+		return resource.NewPropertyMapFromMap(map[string]any{"zoneId": id, "name": name, "privateZone": id == "ZPRIVATE"}), nil
+	}
 	if a.Token == "cloudflare:index/getZones:getZones" {
 		if m.cloudflareZones == nil || a.Args["status"].StringValue() != "active" {
 			return nil, fmt.Errorf("unexpected Cloudflare zone lookup: %v", a.Args)
@@ -62,6 +73,38 @@ func (m *cloudMocks) Call(a pulumi.MockCallArgs) (resource.PropertyMap, error) {
 }
 func (m *cloudMocks) MethodCall(a pulumi.MockCallArgs) (resource.PropertyMap, error) {
 	return nil, fmt.Errorf("unexpected resource method call: %s", a.Token)
+}
+
+func TestComposerDomainWithWebsiteOverride(t *testing.T) {
+	const cloudflareZoneID = "023e105f4ecef8ad9ca31a8372d0c353"
+	for _, tc := range []struct{ name, provider, override, wantHost, wantZone string }{
+		{"composer Cloudflare", "cloudflare", "", "dev.cards.example.com", cloudflareZoneID},
+		{"composer Route 53", "route53", "", "dev.cards.example.com", "ZPUBLIC"},
+		{"website override", "cloudflare", "site.example.net", "site.example.net", "ZEXPLICIT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := map[string]string{
+				"deploymentHostname": "dev.cards.example.com", "deploymentDomain": "cards.example.com",
+				"deploymentDNSProvider": tc.provider,
+			}
+			if tc.override != "" {
+				cfg["domain"] = tc.override
+				cfg["dnsprovider"] = "route53"
+				cfg["zoneid"] = "ZEXPLICIT"
+				cfg["certificatearn"] = "auto"
+			}
+			m := runMockInfrastructure(t, cfg, map[string][]string{"example.com": {cloudflareZoneID}})
+			for _, name := range []string{"site-certificate-dns", "site-dns"} {
+				if m.inputs[name]["zoneId"].StringValue() != tc.wantZone {
+					t.Fatalf("%s did not use zone %s", name, tc.wantZone)
+				}
+			}
+			if m.inputs["site-dns"]["name"].StringValue() != tc.wantHost ||
+				m.inputs["site-certificate"]["domainName"].StringValue() != tc.wantHost {
+				t.Fatalf("DNS and certificate must use hostname %s", tc.wantHost)
+			}
+		})
+	}
 }
 
 func TestInfrastructureAuthAndCacheContracts(t *testing.T) {
