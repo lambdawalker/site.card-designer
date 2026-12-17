@@ -95,6 +95,13 @@ check that reparenting produces no resource deletions or replacements. Attachmen
 hints let older inventories display API, Cognito and IAM/Lambda relationships
 even when dependency information is missing.
 
+In **Topology**, the **web** bucket summarizes site uploads once it has at
+least eight files. Expand its file count to browse 19 at a time. To inspect one
+upload, enter its path in **Find artifact** and press Enter. **Changes only**
+keeps the file summary visible when an upload changes. The wizard and newly
+generated HTML reports use the recorded bucket relationship. Pulumi continues
+to manage each file under the Card Designer component.
+
 Use **Check drift**, or `./deploy.sh --action drift --environment dev`, to preview
 a refresh of an existing stack without applying changes. Overview distinguishes
 the latest successful deployment, failed attempt and drift results. Cached
