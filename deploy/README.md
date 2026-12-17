@@ -110,6 +110,17 @@ record the earlier deployment integration.
 
 ## Hostname and ownership
 
+In the Settings of the shared index or an environment, open **Domain → Edit
+domain settings**. **Enable custom domain** sets one public base domain for
+the named deployment. Composer gives the index and each environment a separate
+hostname. The site requests an ACM certificate for its Composer hostname and
+attaches it to CloudFront.
+
+The site also accepts an explicit website hostname, which takes precedence
+over Composer's generated environment hostname. Leave **Website hostname**
+at `none` to use the Composer hostname when enabled, or the generated CloudFront
+URL otherwise.
+
 Supply the **full website hostname**, for example `cards.example.com`; it is not
 a base domain from which this application invents another hostname. Use `none`
 for the generated CloudFront URL. The manifest's labeled fields are available in
@@ -166,31 +177,6 @@ Existing Composer environments without a saved DNS provider ask you to select it
 on the next setup. Keep Route 53 and the existing zone to preserve that record.
 Switching providers on an existing deployment changes the managed DNS resource;
 review the delete/create plan and DNS delegation before applying.
-
-## DNS diagnostics
-
-From the checkout that launched the wizard, run:
-
-```powershell
-.\deploy.bat diagnose-dns --environment dev
-```
-
-On macOS or Linux, run `./deploy.sh diagnose-dns --environment dev`.
-The command uses the checkout's linked deployment and the saved website hostname.
-Use `--project` to select a deployment explicitly or `--hostname` if the website
-hostname has yet to be saved.
-
-Use the same Cloudflare API token as the failing environment. The command reads
-`CLOUDFLARE_API_TOKEN` from the current terminal or prompts for it with input
-hidden. Use `--dns-only` to skip the Cloudflare API calls. The wizard vault
-is checked for file presence only. The Cloudflare checks list matching zones
-and report their status and HTTP error codes.
-
-Share the `.deploy/dns-diagnostic-*.json` file printed by the command.
-It contains the checkout revision, selected DNS settings, saved index endpoint
-host, nameservers from the system resolver, and matching Cloudflare zone statuses.
-Token values, account IDs, zone IDs, certificate ARNs, and raw API responses
-are excluded. The command uses read-only DNS and Cloudflare queries.
 
 ## Builds and approval
 
@@ -278,6 +264,7 @@ identity also needs the index's `retire` route for teardown.
 | `BENCH_ENVIRONMENT` | Matching environment, reconciled by Composer |
 | `BENCH_DEPLOYMENT_RECORD` | JSON from `~/.infra-composer/_deployments/<deployment>.json` |
 | `BENCH_INDEX_RECORD` | JSON from `~/.infra-composer/<deployment>/shared/index.json` after **Check index status** succeeds |
+| `BENCH_DOMAIN_RECORD` | JSON from `~/.infra-composer/<deployment>/domain.json` when using Composer's Domain settings |
 | `BENCH_DOMAIN`, `BENCH_CERTIFICATE_ARN`, `BENCH_ZONE_ID` | Explicit reviewed site settings. Use `auto` for managed TLS or `none` when a setting is inapplicable |
 | `BENCH_DNS_PROVIDER` | `route53` or `cloudflare`; reconciled from the wizard's choice. Existing Actions environments without this variable keep Route 53 |
 | `CLOUDFLARE_API_TOKEN` (secret) | Zone-scoped DNS token, required for Cloudflare-managed records |
@@ -287,9 +274,9 @@ For Cloudflare, add the token as a secret in the protected GitHub environment;
 the local vault does not upload provider credentials to GitHub. The workflow
 checks the token before running Pulumi when Cloudflare-managed DNS is selected.
 
-Set the two record variables in each protected environment that uses the named
-deployment. Copy the JSON records only. The runner restores them as local
-Composer settings and Composer verifies the live index. Refresh the variables
+Set the deployment and index record variables in each protected environment.
+Copy the Composer domain record as well if one is configured. The runner
+restores the records and Composer verifies the live index. Refresh the variables
 after replacing the index or changing its target. Reconcile `BENCH_PROJECT` and
 the other environment variables through the wizard for the new named deployment.
 Run manual Preview first, review the report, then select Deploy.

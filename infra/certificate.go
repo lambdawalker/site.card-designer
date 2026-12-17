@@ -39,6 +39,36 @@ func findCloudflareZone(ctx *pulumi.Context, hostname string) (string, error) {
 	return "", fmt.Errorf("no active Cloudflare zone accessible to the token contains %s. Check the token's zone access or enter the DNS zone ID", hostname)
 }
 
+func findRoute53Zone(ctx *pulumi.Context, base string) (string, error) {
+	zones, err := route53.GetZones(ctx)
+	if err != nil {
+		return "", fmt.Errorf("list Route 53 zones: %w", err)
+	}
+	closest, zoneID, ambiguous := "", "", false
+	for _, id := range zones.Ids {
+		zone, err := route53.LookupZone(ctx, &route53.LookupZoneArgs{ZoneId: &id})
+		if err != nil {
+			return "", fmt.Errorf("read Route 53 zone: %w", err)
+		}
+		if zone.PrivateZone != nil && *zone.PrivateZone {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSuffix(zone.Name, "."))
+		if base != name && !strings.HasSuffix(base, "."+name) {
+			continue
+		}
+		if len(name) > len(closest) {
+			closest, zoneID, ambiguous = name, zone.ZoneId, false
+		} else if name == closest && zoneID != zone.ZoneId {
+			ambiguous = true
+		}
+	}
+	if ambiguous || zoneID == "" {
+		return "", fmt.Errorf("could not select one public Route 53 zone for %s. Enter the zone ID in Domain settings", base)
+	}
+	return zoneID, nil
+}
+
 func provisionSiteCertificate(ctx *pulumi.Context, hostname, zoneID, dnsProvider, account string, tags pulumi.StringMap, child pulumi.ResourceOption) (pulumi.StringOutput, error) {
 	// CloudFront uses ACM in us-east-1 even when the application runs elsewhere.
 	providerArgs := &aws.ProviderArgs{

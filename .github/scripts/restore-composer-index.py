@@ -1,4 +1,4 @@
-"""Restore the two nonsecret Composer records on a fresh Actions runner."""
+"""Restore nonsecret Composer records on a fresh Actions runner."""
 
 import json
 import os
@@ -46,6 +46,14 @@ def main():
         composer / "_deployments" / f"{project}.json": deployment,
         composer / project / "shared" / "index.json": index,
     }
+    if os.environ.get("BENCH_DOMAIN_RECORD"):
+        domain = record("BENCH_DOMAIN_RECORD")
+        if domain.get("Version") != 1:
+            raise SystemExit("BENCH_DOMAIN_RECORD must use Composer domain record version 1")
+        destinations[composer / project / "domain.json"] = domain
+        if domain.get("Provider") == "cloudflare" and not domain.get("Disabled"):
+            with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as stream:
+                stream.write("COMPOSER_CLOUDFLARE_DOMAIN=true\n")
     os.umask(0o077)
     for path, value in destinations.items():
         path.parent.mkdir(parents=True, exist_ok=True)
