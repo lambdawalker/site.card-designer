@@ -11,6 +11,19 @@ The small `deploy/` adapter handles old flag aliases and offline record migratio
 Svelte, and copies the shared template catalog into the backend. It has no AWS
 or approval logic. The CLI builds and caches the Linux/ARM64 Lambda archive.
 
+## Artifact descriptions
+
+Select a resource in the tree or topology to see its purpose in **Artifact
+details**. Reopening an environment loads the current descriptions from
+`deploy.json` without a cloud operation. Generate a new report to include
+the updated text in an export. Older reports keep their original descriptions.
+
+When adding a resource, describe its role and how it connects to the rest of
+the site in `ArtifactDescriptions`. Use its Pulumi logical name. For generated
+files, `asset-*` covers the website build and a more specific prefix such as
+`asset-assets/vector*` describes a family of files across builds. An exact
+entry like `asset-index.html` takes precedence over prefixes.
+
 ## Run
 
 Install Go 1.27.3 or later, Node **24**/npm, AWS CLI v2 and Pulumi CLI v3. Configure an AWS

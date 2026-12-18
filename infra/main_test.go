@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,6 +110,35 @@ func TestComposerDomainWithWebsiteOverride(t *testing.T) {
 
 func TestInfrastructureAuthAndCacheContracts(t *testing.T) {
 	runMockInfrastructure(t, nil, nil)
+}
+
+func TestArtifactDescriptionsCoverWebsiteResources(t *testing.T) {
+	raw, err := os.ReadFile("../deploy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct{ ArtifactDescriptions map[string]string }
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	// Automatic TLS includes the optional domain records and certificate provider.
+	m := runMockInfrastructure(t, map[string]string{
+		"domain": "cards.example.com", "certificatearn": "auto",
+		"zoneid": "ZABC123", "dnsprovider": "route53",
+	}, nil)
+	for name, resource := range m.resources {
+		if resource.TypeToken == "pulumi:pulumi:Stack" {
+			continue
+		}
+		if manifest.ArtifactDescriptions[name] == "" {
+			t.Errorf("missing purpose for %s", name)
+		}
+	}
+	for _, rule := range []string{"asset-*", "asset-renderer.html", "asset-assets/vector*", "asset-assets/template-worker-*"} {
+		if manifest.ArtifactDescriptions[rule] == "" {
+			t.Errorf("missing website asset description for %s", rule)
+		}
+	}
 }
 
 func TestNamedDeploymentWithDotsUsesStackNameForAWSResources(t *testing.T) {
